@@ -455,10 +455,24 @@ copyinstr(pagetable_t pagetable, uint64 psz, char *dst, uint64 srcva,
 // that was lazily allocated in sys_sbrk().
 // returns 0 if va is invalid or already mapped, or if
 // out of physical memory, and physical address if successful.
+// count the user pages that are actually allocated (mapped).
+uint64
+resident_pages(pagetable_t pagetable, uint64 sz)
+{
+  uint64 a, n = 0;
+
+  for (a = 0; a < sz; a += PGSIZE)
+    if (ismapped(pagetable, a))
+      n++;
+  return n;
+}
+
 uint64
 vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
 {
   uint64 mem;
+  uint64 rss = 0;
+  struct proc *p = myproc();
 
   if (va >= psz)
     return 0;
@@ -466,6 +480,14 @@ vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
   if (ismapped(pagetable, va)) {
     return 0;
   }
+
+  // E3: refuse the page if the process is at its memory limit.
+  if (p->memlimit != 0) {
+    rss = resident_pages(pagetable, psz);
+    if (rss * PGSIZE >= p->memlimit)
+      return 0;
+  }
+
   mem = (uint64)kalloc();
   if (mem == 0)
     return 0;
@@ -473,6 +495,28 @@ vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
   if (mappages(pagetable, va, PGSIZE, mem, PTE_W | PTE_U | PTE_R) != 0) {
     kfree((void *)mem);
     return 0;
+  }
+  p->lazy_faults++; // E1
+
+  // E2: fault-around. Also map the next (faultaround - 1) pages.
+  for (int i = 1; i < p->faultaround; i++) {
+    uint64 nva = va + i * PGSIZE;
+    uint64 nmem;
+
+    if (nva >= psz)
+      break;
+    if (p->memlimit != 0 && (rss + i) * PGSIZE >= p->memlimit)
+      break;
+    if (ismapped(pagetable, nva))
+      continue;
+    if ((nmem = (uint64)kalloc()) == 0)
+      break;
+    memset((void *)nmem, 0, PGSIZE);
+    if (mappages(pagetable, nva, PGSIZE, nmem, PTE_W | PTE_U | PTE_R) != 0) {
+      kfree((void *)nmem);
+      break;
+    }
+    p->prefetched++;
   }
   return mem;
 }

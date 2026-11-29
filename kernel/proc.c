@@ -124,6 +124,10 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
+  p->lazy_faults = 0;
+  p->prefetched = 0;
+  p->faultaround = 1;
+  p->memlimit = 0;
 
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -274,6 +278,8 @@ kfork(void)
     return -1;
   }
   np->sz = p->sz;
+  np->faultaround = p->faultaround;
+  np->memlimit = p->memlimit;
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);

@@ -101,4 +101,9 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+    // lazy allocation extras
+  uint64 lazy_faults; // page faults handled by vmfault()
+  uint64 prefetched;  // pages mapped by fault-around
+  int faultaround;    // pages mapped per fault (1 = off)
+  uint64 memlimit;    // max resident bytes (0 = unlimited)
 };

@@ -9,4 +9,5 @@ _*
 /kernel/kernel
 /user/usys.S
 .gdbinit
+xv6-riscv.txt
 TAGS
