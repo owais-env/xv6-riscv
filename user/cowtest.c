@@ -38,7 +38,7 @@ main(void)
   // test 1: fork must not copy the whole 4 MB
   before = freekb();
   if (fork() == 0) {
-    sleep(5);
+    pause(5);
     exit(0);
   }
   after = freekb();
