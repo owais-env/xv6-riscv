@@ -301,7 +301,6 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   pte_t *pte;
   uint64 pa, i;
   uint flags;
-  char *mem;
 
   for (i = 0; i < sz; i += PGSIZE) {
     if ((pte = walk(old, i, 0)) == 0)
@@ -309,14 +308,18 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
     if ((*pte & PTE_V) == 0)
       continue; // physical page hasn't been allocated
     pa = PTE2PA(*pte);
-    flags = PTE_FLAGS(*pte);
-    if ((mem = kalloc()) == 0)
-      goto err;
-    memmove(mem, (char *)pa, PGSIZE);
-    if (mappages(new, i, PGSIZE, (uint64)mem, flags) != 0) {
-      kfree(mem);
-      goto err;
+
+    // copy-on-write: a writable page becomes read-only + PTE_COW in
+    // BOTH parent and child, and they share one physical page.
+    if (*pte & PTE_W) {
+      *pte &= ~PTE_W;
+      *pte |= PTE_COW;
     }
+    flags = PTE_FLAGS(*pte);
+
+    if (mappages(new, i, PGSIZE, pa, flags) != 0)
+      goto err;
+    kincref((void *)pa);
   }
   return 0;
 
@@ -360,6 +363,11 @@ copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len)
     }
 
     pte = walk(pagetable, va0, 0);
+    // copy-on-write page: make a private copy before the kernel writes.
+    if ((*pte & PTE_COW) && (*pte & PTE_W) == 0) {
+      if ((pa0 = cowfault(pagetable, va0)) == 0)
+        return -1;
+    }
     // forbid copyout over read-only user text pages.
     if ((*pte & PTE_W) == 0)
       return -1;
@@ -467,6 +475,40 @@ resident_pages(pagetable_t pagetable, uint64 sz)
   return n;
 }
 
+// Handle a write to a copy-on-write page.
+// Returns the physical address of the (now private, writable) page,
+// or 0 if this is not a COW page or memory ran out.
+uint64
+cowfault(pagetable_t pagetable, uint64 va)
+{
+  pte_t *pte;
+  uint64 pa, mem;
+  uint flags;
+
+  if (va >= MAXVA)
+    return 0;
+  va = PGROUNDDOWN(va);
+  if ((pte = walk(pagetable, va, 0)) == 0)
+    return 0;
+  if ((*pte & PTE_V) == 0 || (*pte & PTE_U) == 0 || (*pte & PTE_COW) == 0)
+    return 0;
+
+  pa = PTE2PA(*pte);
+  if (krefcount((void *)pa) == 1) {
+    // we are the last user of this page: no copy needed.
+    *pte = (*pte | PTE_W) & ~PTE_COW;
+    return pa;
+  }
+
+  if ((mem = (uint64)kalloc()) == 0)
+    return 0;
+  memmove((void *)mem, (void *)pa, PGSIZE);
+  flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
+  *pte = PA2PTE(mem) | flags;
+  kfree((void *)pa); // drop our reference to the shared page
+  return mem;
+}
+
 uint64
 vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
 {
@@ -477,7 +519,10 @@ vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
   if (va >= psz)
     return 0;
   va = PGROUNDDOWN(va);
-  if (ismapped(pagetable, va)) {
+    if (ismapped(pagetable, va)) {
+    // already mapped: could be a write to a copy-on-write page.
+    if (read == 0)
+      return cowfault(pagetable, va);
     return 0;
   }
 

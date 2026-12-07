@@ -153,6 +153,7 @@ UPROGS=\
 	$U/_sync\
 	$U/_lazydemo\
 	$U/_lazyextras\
+	$U/_cowtest\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
