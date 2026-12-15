@@ -46,3 +46,5 @@ entry("sync");
 entry("memstat");
 entry("setfaultaround");
 entry("setmemlimit");
+entry("mmap");
+entry("munmap");

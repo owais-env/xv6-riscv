@@ -24,3 +24,5 @@
 #define SYS_memstat        30
 #define SYS_setfaultaround 31
 #define SYS_setmemlimit    32
+#define SYS_mmap   33
+#define SYS_munmap 34

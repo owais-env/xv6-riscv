@@ -106,6 +106,8 @@ extern uint64 sys_sync(void);
 extern uint64 sys_memstat(void);
 extern uint64 sys_setfaultaround(void);
 extern uint64 sys_setmemlimit(void);
+extern uint64 sys_mmap(void);
+extern uint64 sys_munmap(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -136,6 +138,8 @@ static uint64 (*syscalls[])(void) = {
   [SYS_memstat]        = sys_memstat,
   [SYS_setfaultaround] = sys_setfaultaround,
   [SYS_setmemlimit]    = sys_setmemlimit,
+  [SYS_mmap]   = sys_mmap,
+  [SYS_munmap] = sys_munmap,
   // clang-format on
 };
 

@@ -124,6 +124,9 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
+  for (int i = 0; i < NVMA; i++){
+    p->vmas[i].used = 0;
+  }
   p->lazy_faults = 0;
   p->prefetched = 0;
   p->faultaround = 1;
@@ -292,7 +295,7 @@ kfork(void)
     if (p->ofile[i])
       np->ofile[i] = filedup(p->ofile[i]);
   np->cwd = idup(p->cwd);
-
+  vma_fork(p, np);
   safestrcpy(np->name, p->name, sizeof(p->name));
 
   pid = np->pid;
@@ -335,7 +338,8 @@ kexit(int status)
 
   if (p == initproc)
     panic("init exiting");
-
+    // write back and unmap all mmap regions while the page table is intact.
+  vma_free_all(p, p->pagetable);
   // Close all open files.
   for (int fd = 0; fd < NOFILE; fd++) {
     if (p->ofile[fd]) {

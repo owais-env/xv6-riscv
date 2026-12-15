@@ -78,6 +78,19 @@ struct trapframe {
 
 enum procstate { UNUSED, USED, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
 
+#define NVMA 16
+
+// a memory-mapped file region (see mmap.c)
+struct vma {
+  int used;
+  uint64 addr; // start address (page aligned)
+  uint64 len;  // length in bytes (multiple of PGSIZE)
+  uint64 off;  // file offset that corresponds to addr
+  int prot;
+  int flags;
+  struct file *f;
+};
+
 // Per-process state
 struct proc {
   struct spinlock lock;
@@ -101,6 +114,7 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+  struct vma vmas[NVMA]; // mmap regions
     // lazy allocation extras
   uint64 lazy_faults; // page faults handled by vmfault()
   uint64 prefetched;  // pages mapped by fault-around
