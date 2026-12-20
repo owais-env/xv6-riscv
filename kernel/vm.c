@@ -122,6 +122,9 @@ walk(pagetable_t pagetable, uint64 va, int alloc)
 // Look up a virtual address, return the physical address,
 // or 0 if not mapped.
 // Can only be used to look up user pages.
+// Look up a virtual address, return the physical address,
+// or 0 if not mapped.
+// Can only be used to look up user pages.
 uint64
 walkaddr(pagetable_t pagetable, uint64 va)
 {
@@ -138,7 +141,7 @@ walkaddr(pagetable_t pagetable, uint64 va)
     return 0;
   if ((*pte & PTE_U) == 0)
     return 0;
-    pa = PTE2PA(*pte);
+  pa = PTE2PA(*pte);
   if (*pte & PTE_SUPER)
     pa += PGROUNDDOWN(va) & (SUPERPGSIZE - 1); // which page inside the superpage
   return pa;
