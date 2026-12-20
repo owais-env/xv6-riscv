@@ -384,3 +384,89 @@ document.querySelectorAll(".term-tab").forEach((btn) => btn.addEventListener("cl
   btn.classList.add("is-active"); termRender(btn.dataset.term);
 }));
 termRender("lazydemo");
+
+/* ================= guided professor demo =================
+   Each step scrolls to a module, performs the action, and shows
+   the one sentence to say out loud. */
+const TOUR = [
+  { target: "top", title: "Introduction",
+    say: "Sir, I worked on memory management in the xv6 kernel. I added three things: lazy allocation, copy-on-write fork, and mmap with superpages. This page visualizes each one, and the numbers are from actually running the kernel in QEMU.",
+    point: "Point at the three module names in the first paragraph. Then press Next.",
+    run() {} },
+  { target: "lazy", title: "Module 1 — Lazy allocation",
+    say: "Normally, when a process asks for memory, the kernel gives physical pages immediately, even if the process never uses them. In lazy allocation, sbrklazy only increases the virtual size. No physical page is given. Here the process asked for 4 MB, but I touched only 100 pages, so only 100 pages exist in RAM. The rest cost zero.",
+    point: "Point at: resident pages = 100, RAM used = 400 KB, saved vs eager = 3,696 KB.",
+    run() {
+      document.querySelector('[data-fa="1"]').click();
+      $("lazy-limit").checked = false;
+      $("lazy-100").click();
+    } },
+  { target: "lazy", title: "Lazy extras — fault-around",
+    say: "My extra feature is fault-around. When one page faults, the kernel also maps the next 15 pages, because programs usually access memory in order. Now the process touches every 16th page, so prefetching wastes memory — all 1,024 pages became resident. This shows fault-around is good for sequential access but bad for sparse access, and I measured both.",
+    point: "Point at: faults = 64, prefetched = 960, resident = 1,024. The whole grid is filled.",
+    run() {
+      document.querySelector('[data-fa="16"]').click();
+      $("lazy-sparse").click();
+    } },
+  { target: "cow", title: "Module 2 — Copy-on-write fork",
+    say: "In normal fork, the kernel copies all the parent's memory to the child, which is slow and wasteful. In copy-on-write, parent and child share the same physical pages. The pages are marked read-only, and a reference count is kept. I just pressed fork — zero pages were copied.",
+    point: "Point at: physical pages = 64 (same as before fork), copied = 0 KB. In the real test, forking 4 MB used only 36 KB.",
+    run() { cowReset(); $("cow-fork").click(); } },
+  { target: "cow", title: "Copy-on-write — the write",
+    say: "Now the child writes to 10 pages. Only those 10 pages are copied, because writing to a shared read-only page causes a fault, and the kernel makes a private copy at that moment. The parent's data is not changed. So we copy only what is written, not everything.",
+    point: "Point at the 10 green pages in the child row, and copied = 40 KB.",
+    run() { if (!$("cow-child-write").disabled) $("cow-child-write").click(); } },
+  { target: "mmap", title: "Module 3 — mmap",
+    say: "mmap maps a file directly into the process's memory, so the process reads the file like an array. The kernel only records the region, called a VMA. Pages are loaded from the file only when touched. Here the file has 3 pages, I read page 2, so only that one page was loaded — 4 KB.",
+    point: "Point at: pages loaded = 1 / 3, RAM = 4 KB, and the VMA table on the right.",
+    run() {
+      document.querySelector('[data-mode="shared"]').click();
+      $("mmap-map").click();
+      $("mmap-touch").click();
+    } },
+  { target: "mmap", title: "mmap — shared write-back",
+    say: "This is MAP_SHARED, so when the process writes X into memory and calls munmap, the kernel writes it back to the file. You can see the file now starts with X. With MAP_PRIVATE, the write would stay in memory and the file would not change. Both cases are tested.",
+    point: "Point at the file on the left: it now shows X b c.",
+    run() { $("mmap-write").click(); $("mmap-unmap").click(); } },
+  { target: "super", title: "Superpages — 2 MB pages",
+    say: "Normally one page-table entry covers 4 KB, so 2 MB needs 512 entries. A superpage is one level-1 entry that covers the full 2 MB. This means fewer page-table entries and less TLB pressure. In my test, 2 MB with normal pages cost 2,052 KB of RAM, and with a superpage it cost zero KB of normal RAM.",
+    point: "Point at the walk diagram (L1 leaf, no L0 table) and the pool: 1 superpage held, ptlevel = 1.",
+    run() {
+      document.querySelector('[data-walk="super"]').click();
+      sup.held = 0; superRender();
+      $("super-alloc").click();
+    } },
+  { target: "terminal", title: "Proof — real test output",
+    say: "Finally, this is the real output from running my test programs in QEMU. cowtest, mmaptest and supertest all pass, including checking that no memory is leaked. The same programs can be run with make qemu. Thank you, Sir — I am ready for questions.",
+    point: "Show the cowtest tab, then click mmaptest and supertest tabs if the professor wants to see them.",
+    run() { document.querySelector('[data-term="cowtest"]').click(); } }
+];
+let tourAt = -1;
+function tourShow(i) {
+  tourAt = Math.max(0, Math.min(TOUR.length - 1, i));
+  const step = TOUR[tourAt];
+  step.run();
+  $("tour-step").textContent = "Step " + (tourAt + 1) + " of " + TOUR.length;
+  $("tour-title").textContent = step.title;
+  $("tour-say").textContent = "\u201C" + step.say + "\u201D";
+  $("tour-point").textContent = step.point;
+  $("tour-back").disabled = tourAt === 0;
+  $("tour-next").textContent = tourAt === TOUR.length - 1 ? "Finish" : "Next";
+  const el = document.getElementById(step.target);
+  if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function tourEnd() {
+  $("tour").hidden = true;
+  document.body.classList.remove("touring");
+  tourAt = -1;
+}
+$("tour-start").addEventListener("click", () => {
+  $("tour").hidden = false;
+  document.body.classList.add("touring");
+  tourShow(0);
+});
+$("tour-next").addEventListener("click", () => {
+  if (tourAt >= TOUR.length - 1) tourEnd(); else tourShow(tourAt + 1);
+});
+$("tour-back").addEventListener("click", () => tourShow(tourAt - 1));
+$("tour-exit").addEventListener("click", tourEnd);

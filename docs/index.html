@@ -30,6 +30,8 @@
     xv6-riscv kernel: <strong>lazy allocation with extras</strong>, <strong>copy-on-write fork</strong>, and
     <strong>mmap / munmap with 2&nbsp;MB superpages</strong>. Every simulation below follows the actual
     kernel code in the repository — click the pages, run the steps, and watch the counters move.</p>
+    <p class="demo-start"><button class="btn btn-primary" id="tour-start">Start guided demo (2 minutes)</button>
+    <span>Step-by-step: the page does each action for you and shows the one sentence to say.</span></p>
     <div class="facts" role="list">
       <div role="listitem"><span class="fact-num">4 KB</span><span class="fact-label">normal page size</span></div>
       <div role="listitem"><span class="fact-num">2 MB</span><span class="fact-label">superpage = 512 pages</span></div>
@@ -400,6 +402,17 @@ $ usertests</pre>
     not in QEMU.</p>
   </footer>
 </main>
+<div class="tour" id="tour" hidden role="dialog" aria-label="Guided demo">
+  <div class="tour-top"><span id="tour-step">Step 1 of 9</span><button class="tour-exit" id="tour-exit">Exit demo</button></div>
+  <h3 id="tour-title"></h3>
+  <p class="tour-say-label">Say this:</p>
+  <p class="tour-say" id="tour-say"></p>
+  <p class="tour-point" id="tour-point"></p>
+  <div class="tour-btns">
+    <button class="btn" id="tour-back">Back</button>
+    <button class="btn btn-primary" id="tour-next">Next</button>
+  </div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>
