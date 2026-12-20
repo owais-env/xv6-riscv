@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>xv6-riscv Memory Management — Interactive Visualizer</title>
+<meta name="description" content="Interactive visualization of lazy allocation, copy-on-write fork, mmap/munmap and 2 MB superpages in Muhammad Owais's xv6-riscv kernel.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#top">xv6-riscv <span>/ memory</span></a>
+    <nav class="nav" aria-label="Modules">
+      <a href="#lazy">Lazy allocation</a>
+      <a href="#cow">Copy-on-write</a>
+      <a href="#mmap">mmap</a>
+      <a href="#super">Superpages</a>
+      <a href="#terminal">Test output</a>
+    </nav>
+    <a class="repo-link" href="https://github.com/owais-env/xv6-riscv">GitHub repo</a>
+  </div>
+</header>
+
+<main id="top" class="wrap">
+  <section class="intro">
+    <p class="eyebrow">Operating Systems · RISC-V Sv39 · Muhammad Owais</p>
+    <h1>See how the kernel manages memory.</h1>
+    <p class="lede">An interactive visualizer for the three memory-management modules added to this
+    xv6-riscv kernel: <strong>lazy allocation with extras</strong>, <strong>copy-on-write fork</strong>, and
+    <strong>mmap / munmap with 2&nbsp;MB superpages</strong>. Every simulation below follows the actual
+    kernel code in the repository — click the pages, run the steps, and watch the counters move.</p>
+    <div class="facts" role="list">
+      <div role="listitem"><span class="fact-num">4 KB</span><span class="fact-label">normal page size</span></div>
+      <div role="listitem"><span class="fact-num">2 MB</span><span class="fact-label">superpage = 512 pages</span></div>
+      <div role="listitem"><span class="fact-num">30–37</span><span class="fact-label">new syscall numbers</span></div>
+      <div role="listitem"><span class="fact-num">5</span><span class="fact-label">test programs</span></div>
+    </div>
+    <div class="flow" aria-label="Page fault path">
+      <span class="flow-step">user access</span><span class="flow-arrow">→</span>
+      <span class="flow-step">page fault <code>scause 13 / 15</code></span><span class="flow-arrow">→</span>
+      <span class="flow-step"><code>usertrap()</code></span><span class="flow-arrow">→</span>
+      <span class="flow-step"><code>vmfault()</code></span><span class="flow-arrow">→</span>
+      <span class="flow-step">lazy page · COW copy · mmap file page</span><span class="flow-arrow">→</span>
+      <span class="flow-step">resume</span>
+    </div>
+    <p class="note">One fault handler, three jobs: <code>vmfault()</code> in <code>kernel/vm.c</code> decides whether an
+    address is a lazy heap page, a copy-on-write page, or inside an mmap region — and fixes it up so the
+    process never notices.</p>
+  </section>
+
+  <!-- ============ MODULE 1: LAZY ============ -->
+  <section id="lazy" class="module">
+    <div class="module-head">
+      <span class="module-no">01</span>
+      <div>
+        <h2>Lazy allocation <span class="tag">OS-3a + extras</span></h2>
+        <p><code>sbrklazy(n)</code> only grows <code>p-&gt;sz</code> — no physical pages are allocated.
+        The first touch of each page faults, and <code>vmfault()</code> allocates, zeroes and maps it.
+        Memory you never touch never exists.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>Try it: a 4 MB lazy region (1,024 pages)</h3>
+        <p>Click any page to touch it, or run an access pattern. Dark = faulted in, light = prefetched by fault-around.</p>
+      </div>
+      <div class="controls">
+        <div class="control-group" role="group" aria-label="Fault-around size">
+          <span class="control-label">setfaultaround</span>
+          <button class="seg lazy-fa is-active" data-fa="1">1 (off)</button>
+          <button class="seg lazy-fa" data-fa="4">4</button>
+          <button class="seg lazy-fa" data-fa="16">16</button>
+        </div>
+        <label class="check"><input type="checkbox" id="lazy-limit"> setmemlimit(512 KB)</label>
+        <div class="control-group">
+          <button class="btn" id="lazy-seq">Touch 64 sequential</button>
+          <button class="btn" id="lazy-sparse">Touch every 16th</button>
+          <button class="btn" id="lazy-100">Touch first 100</button>
+          <button class="btn" id="lazy-all">Touch all 1,024</button>
+          <button class="btn btn-quiet" id="lazy-reset">Reset</button>
+        </div>
+      </div>
+      <div id="lazy-grid" class="page-grid" aria-label="1024 lazy pages. Click a page to touch it."></div>
+      <div class="stats" aria-live="polite">
+        <div><span class="stat-num" id="lazy-virt">4,096 KB</span><span class="stat-label">virtual size</span></div>
+        <div><span class="stat-num" id="lazy-resident">0</span><span class="stat-label">resident pages</span></div>
+        <div><span class="stat-num" id="lazy-ram">0 KB</span><span class="stat-label">physical RAM used</span></div>
+        <div><span class="stat-num" id="lazy-faults">0</span><span class="stat-label">lazy_faults</span></div>
+        <div><span class="stat-num" id="lazy-prefetched">0</span><span class="stat-label">prefetched</span></div>
+        <div><span class="stat-num accent" id="lazy-saved">4,096 KB</span><span class="stat-label">saved vs eager</span></div>
+      </div>
+      <p class="log" id="lazy-log">sbrklazy(4 MB) returned instantly. Virtual size grew by 4,096 KB; physical memory used: 0 KB.</p>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <h3>What <code>lazydemo</code> shows</h3>
+        <div class="bars">
+          <div class="bar-row"><span>after sbrk 8 MB (eager)</span><div class="bar"><i style="width:100%"></i></div><b>−8,208 KB free</b></div>
+          <div class="bar-row"><span>after sbrklazy 8 MB</span><div class="bar"><i style="width:0%"></i></div><b>−0 KB free</b></div>
+          <div class="bar-row"><span>after touching 100 pages</span><div class="bar"><i style="width:4.9%"></i></div><b>−400 KB free</b></div>
+        </div>
+        <p class="small">Measured in QEMU: eager <code>sbrk</code> pays for all 2,048 pages (plus page tables) up front. Lazy pays only for the
+        100 pages actually touched — the other 1,948 pages cost nothing.</p>
+      </div>
+      <div class="panel">
+        <h3>The three extras</h3>
+        <ul class="plain">
+          <li><strong>E1 · memstat()</strong> — syscall 30 returns free bytes, virtual size, resident pages,
+          lazy faults, prefetched count and free superpages, so user programs can measure all of this.</li>
+          <li><strong>E2 · fault-around</strong> — <code>setfaultaround(n)</code> maps the next n−1 pages on each
+          fault. Sequential access with n=16: 64 faults instead of 1,024. Sparse access wastes RAM on
+          prefetched pages nobody touches — try both patterns above.</li>
+          <li><strong>E3 · memory limit</strong> — <code>setmemlimit(bytes)</code> caps resident memory;
+          <code>vmfault()</code> refuses the page once the limit is hit and the process is stopped.
+          Turn it on above and keep touching pages.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="files">Code: <code>kernel/sysproc.c</code> (sys_sbrk, memstat) · <code>kernel/vm.c</code> (vmfault) ·
+    <code>kernel/trap.c</code> · Tests: <code>user/lazydemo.c</code>, <code>user/lazyextras.c</code></p>
+  </section>
+
+  <!-- ============ MODULE 2: COW ============ -->
+  <section id="cow" class="module">
+    <div class="module-head">
+      <span class="module-no">02</span>
+      <div>
+        <h2>Copy-on-write fork <span class="tag">OS-2</span></h2>
+        <p><code>fork()</code> used to copy every page. Now parent and child <em>share</em> the same physical
+        pages, marked read-only with a <code>PTE_COW</code> bit and counted in <code>kalloc.c</code>.
+        A page is copied only when someone writes to it.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>Try it: fork a process, then write</h3>
+        <p>Each cell is one page. Grey-blue = shared read-only (refcount 2), blue = private writable.</p>
+      </div>
+      <div class="controls">
+        <button class="btn btn-primary" id="cow-fork">1 · fork()</button>
+        <button class="btn" id="cow-child-write" disabled>2 · child writes 10 pages</button>
+        <button class="btn" id="cow-parent-write" disabled>3 · parent writes 1 page</button>
+        <button class="btn" id="cow-exit" disabled>4 · child exits</button>
+        <button class="btn btn-quiet" id="cow-reset">Reset</button>
+      </div>
+      <div class="cow-rows">
+        <div class="cow-row"><span class="cow-label">parent</span><div id="cow-parent" class="cow-grid"></div></div>
+        <div class="cow-row"><span class="cow-label">child</span><div id="cow-child" class="cow-grid"></div></div>
+      </div>
+      <div class="stats" aria-live="polite">
+        <div><span class="stat-num" id="cow-phys">64</span><span class="stat-label">physical pages</span></div>
+        <div><span class="stat-num" id="cow-shared">0</span><span class="stat-label">shared pages</span></div>
+        <div><span class="stat-num" id="cow-copied">0 KB</span><span class="stat-label">copied so far</span></div>
+        <div><span class="stat-num accent" id="cow-saved">0 KB</span><span class="stat-label">saved vs eager copy</span></div>
+      </div>
+      <p class="log" id="cow-log">Parent owns 64 writable pages. Press fork() — watch how little memory it uses.</p>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <h3>What <code>cowtest</code> proves</h3>
+        <ul class="checks">
+          <li>Forking a 4 MB process uses <strong>36 KB</strong> (page tables only), not 4 MB — measured in QEMU.</li>
+          <li>Child writes 10 pages → exactly <strong>~40 KB</strong> copied; parent data unchanged.</li>
+          <li>Kernel writes count too: <code>read()</code> into a shared page goes through
+          <code>copyout()</code>, which makes a private copy first.</li>
+          <li>20 children writing scattered pages, then exiting: <strong>zero bytes leaked</strong> —
+          refcounts return every page.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>How it works</h3>
+        <ul class="plain">
+          <li><code>uvmcopy()</code> clears <code>PTE_W</code>, sets <code>PTE_COW</code> in both page tables,
+          and calls <code>kincref()</code> instead of copying.</li>
+          <li>A write fault reaches <code>cowfault()</code>: if refcount &gt; 1, allocate + copy + remap
+          writable; if refcount is 1, just restore <code>PTE_W</code> — no copy at all.</li>
+          <li><code>kfree()</code> only returns a page to the free list when its refcount reaches 0.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="files">Code: <code>kernel/vm.c</code> (uvmcopy, cowfault, copyout) · <code>kernel/kalloc.c</code> (refcounts) ·
+    <code>kernel/riscv.h</code> (PTE_COW) · Test: <code>user/cowtest.c</code></p>
+  </section>
+
+  <!-- ============ MODULE 3a: MMAP ============ -->
+  <section id="mmap" class="module">
+    <div class="module-head">
+      <span class="module-no">03</span>
+      <div>
+        <h2>mmap / munmap <span class="tag">OS-3b</span></h2>
+        <p><code>mmap()</code> records a VMA (virtual memory area) and returns an address — nothing is read
+        from disk. Pages load from the file on first touch. <code>MAP_SHARED</code> writes go back to the
+        file on <code>munmap()</code>; <code>MAP_PRIVATE</code> writes never leave memory.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>Try it: map a 3-page file (pages filled with a, b, c)</h3>
+        <p>Switch between shared and private, then run the same steps and compare the file at the end.</p>
+      </div>
+      <div class="controls">
+        <div class="control-group" role="group" aria-label="Mapping type">
+          <button class="seg mmap-mode is-active" data-mode="shared">MAP_SHARED</button>
+          <button class="seg mmap-mode" data-mode="private">MAP_PRIVATE</button>
+        </div>
+        <button class="btn btn-primary" id="mmap-map">1 · mmap(fd)</button>
+        <button class="btn" id="mmap-touch" disabled>2 · read page 2</button>
+        <button class="btn" id="mmap-write" disabled>3 · write 'X' to page 1</button>
+        <button class="btn" id="mmap-unmap" disabled>4 · munmap()</button>
+        <button class="btn btn-quiet" id="mmap-reset">Reset</button>
+      </div>
+      <div class="mmap-stage">
+        <div class="mmap-col">
+          <h4>File on disk</h4>
+          <div class="file-pages" id="mmap-file"></div>
+        </div>
+        <div class="mmap-arrow" id="mmap-arrow">no mapping</div>
+        <div class="mmap-col">
+          <h4>Process memory (VMA)</h4>
+          <div class="file-pages" id="mmap-mem"></div>
+        </div>
+        <div class="mmap-col vma-col">
+          <h4>VMA table entry</h4>
+          <table class="vma-table"><tbody id="mmap-vma">
+            <tr><td>used</td><td>0</td></tr>
+          </tbody></table>
+        </div>
+      </div>
+      <div class="stats" aria-live="polite">
+        <div><span class="stat-num" id="mmap-loaded">0 / 3</span><span class="stat-label">pages loaded</span></div>
+        <div><span class="stat-num" id="mmap-ram">0 KB</span><span class="stat-label">RAM for mapping</span></div>
+        <div><span class="stat-num" id="mmap-file-state">a b c</span><span class="stat-label">file contents</span></div>
+      </div>
+      <p class="log" id="mmap-log">The file exists on disk. Nothing is mapped yet — press mmap(fd).</p>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <h3>What <code>mmaptest</code> proves (8 tests)</h3>
+        <ul class="checks">
+          <li>File contents visible through memory; <code>close(fd)</code> after mmap is harmless
+          (the VMA holds its own file reference).</li>
+          <li>Touching 1 of 3 mapped pages allocates <strong>exactly 4 KB</strong>.</li>
+          <li>Shared writes reach the file; private writes don't.</li>
+          <li>Shared-write mapping of a read-only file is refused.</li>
+          <li>Fork keeps mappings; <code>read()</code> into a mapped page works;
+          exit with a live mapping leaks nothing.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>Design choices</h3>
+        <ul class="plain">
+          <li>16 VMAs per process (<code>NVMA</code>), placed just below <code>TRAPFRAME</code>,
+          growing downward away from the heap.</li>
+          <li>Simplified interface: <code>addr</code> and <code>offset</code> must be 0 — the kernel
+          picks the address.</li>
+          <li>Write-back never grows the file, and writes in transaction-sized chunks.</li>
+          <li><code>munmap</code> can trim from the start or end of a region.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="files">Code: <code>kernel/mmap.c</code> · <code>kernel/proc.h</code> (struct vma) ·
+    <code>kernel/mman.h</code> · Test: <code>user/mmaptest.c</code></p>
+  </section>
+
+  <!-- ============ MODULE 3b: SUPERPAGES ============ -->
+  <section id="super" class="module">
+    <div class="module-head">
+      <span class="module-no">04</span>
+      <div>
+        <h2>2 MB superpages <span class="tag">ARCH-3</span></h2>
+        <p>In Sv39, a level-1 leaf PTE maps 2 MB with a single entry — no level-0 table at all.
+        One TLB entry covers what normally needs 512. Physical superpages come from a pool of 8
+        reserved at the top of RAM, because they must be 2 MB-aligned and contiguous.</p>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <h3>Page-table walk: 4 KB vs 2 MB</h3>
+        <div class="controls">
+          <button class="seg walk-mode is-active" data-walk="normal">Normal page</button>
+          <button class="seg walk-mode" data-walk="super">Superpage</button>
+        </div>
+        <div class="walk" id="walk"></div>
+        <p class="small" id="walk-note">A 4 KB page needs all three levels: L2 → L1 → L0 leaf.
+        Mapping 2 MB this way takes 512 leaf PTEs plus the L0 table page itself.</p>
+        <div class="bars">
+          <div class="bar-row"><span>512 × 4 KB pages</span><div class="bar"><i style="width:100%"></i></div><b>512 PTEs</b></div>
+          <div class="bar-row"><span>1 superpage</span><div class="bar"><i style="width:1.5%"></i></div><b>1 PTE</b></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Try it: the superpage pool</h3>
+        <p class="small">8 physical superpages in the pool (top 16 MB of RAM). One process may hold at most 4,
+        mapped from <code>0x40000000</code> upward. <code>ptlevel()</code> reports 1 for a superpage, 0 for a
+        normal page, −1 for unmapped.</p>
+        <div class="pool" id="super-pool"></div>
+        <div class="controls">
+          <button class="btn btn-primary" id="super-alloc">superalloc()</button>
+          <button class="btn" id="super-free" disabled>superfree()</button>
+          <button class="btn btn-quiet" id="super-reset">Reset</button>
+        </div>
+        <div class="stats" aria-live="polite">
+          <div><span class="stat-num" id="super-held">0 / 4</span><span class="stat-label">held by process</span></div>
+          <div><span class="stat-num" id="super-free-count">8</span><span class="stat-label">free in pool</span></div>
+          <div><span class="stat-num" id="super-ptlevel">—</span><span class="stat-label">ptlevel(last)</span></div>
+        </div>
+        <p class="log" id="super-log">Pool full: 8 free superpages. Allocate one — it arrives zero-filled and 2 MB-aligned.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>What <code>supertest</code> proves (10 tests)</h3>
+      <ul class="checks two">
+        <li>Address is 2 MB-aligned; memory is zero-filled; one pool slot is taken.</li>
+        <li>All 512 sub-pages report <code>ptlevel == 1</code> — one level-1 entry really maps them.</li>
+        <li>Whole 2 MB is readable/writable; <code>read()</code>/<code>write()</code> work through it.</li>
+        <li>2 MB via superpage costs <strong>0 KB</strong> of normal RAM vs 2,052 KB with normal pages — measured in QEMU.</li>
+        <li>Fork gives the child its own copy (no COW for superpages); parent unchanged.</li>
+        <li>Double-free rejected; 4-per-process limit enforced; exit and exec return everything.</li>
+      </ul>
+    </div>
+    <p class="files">Code: <code>kernel/super.c</code> · <code>kernel/super.h</code> · <code>kernel/vm.c</code> (ptlevel) ·
+    Test: <code>user/supertest.c</code></p>
+  </section>
+
+  <!-- ============ TERMINAL ============ -->
+  <section id="terminal" class="module">
+    <div class="module-head">
+      <span class="module-no">05</span>
+      <div>
+        <h2>Test output</h2>
+        <p>Real output from the five test programs, captured from a QEMU run of this repository. Run them yourself with <code>make qemu</code>,
+        then type the program name at the xv6 shell.</p>
+      </div>
+    </div>
+    <div class="panel terminal-panel">
+      <div class="term-tabs" role="tablist" aria-label="Test programs">
+        <button class="term-tab is-active" data-term="lazydemo">lazydemo</button>
+        <button class="term-tab" data-term="lazyextras">lazyextras</button>
+        <button class="term-tab" data-term="cowtest">cowtest</button>
+        <button class="term-tab" data-term="mmaptest">mmaptest</button>
+        <button class="term-tab" data-term="supertest">supertest</button>
+      </div>
+      <pre class="terminal" id="terminal-out" aria-live="polite"></pre>
+      <p class="small term-note" id="terminal-note"></p>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <h3>New system calls</h3>
+        <table class="syscalls">
+          <thead><tr><th>No.</th><th>Call</th><th>Module</th></tr></thead>
+          <tbody>
+            <tr><td>30</td><td><code>memstat()</code></td><td>Lazy extras</td></tr>
+            <tr><td>31</td><td><code>setfaultaround(n)</code></td><td>Lazy extras</td></tr>
+            <tr><td>32</td><td><code>setmemlimit(bytes)</code></td><td>Lazy extras</td></tr>
+            <tr><td>33</td><td><code>mmap(...)</code></td><td>mmap</td></tr>
+            <tr><td>34</td><td><code>munmap(addr, len)</code></td><td>mmap</td></tr>
+            <tr><td>35</td><td><code>superalloc()</code></td><td>Superpages</td></tr>
+            <tr><td>36</td><td><code>superfree(va)</code></td><td>Superpages</td></tr>
+            <tr><td>37</td><td><code>ptlevel(va)</code></td><td>Superpages</td></tr>
+          </tbody>
+        </table>
+        <p class="small">Numbers 30–39 are reserved for this member's modules to avoid conflicts
+        when the group's work is integrated. <code>sbrklazy()</code> reuses the existing
+        <code>sbrk</code> syscall with a lazy flag.</p>
+      </div>
+      <div class="panel">
+        <h3>Run it yourself</h3>
+        <pre class="code">git clone https://github.com/owais-env/xv6-riscv
+cd xv6-riscv
+make qemu
+
+$ lazydemo
+$ lazyextras
+$ cowtest
+$ mmaptest
+$ supertest
+$ usertests</pre>
+        <p class="small">Needs a RISC-V toolchain (<code>riscv64-unknown-elf-</code> or
+        <code>riscv64-linux-gnu-</code>) and <code>qemu-system-riscv64</code>.
+        Based on MIT's xv6-riscv; memory-management modules by Muhammad Owais.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <p>xv6-riscv memory management — lazy allocation, copy-on-write, mmap and superpages.
+    Simulations on this page model the kernel code in
+    <a href="https://github.com/owais-env/xv6-riscv">owais-env/xv6-riscv</a>; they run in your browser,
+    not in QEMU.</p>
+  </footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

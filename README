@@ -12,6 +12,11 @@ fork, and 2 MB superpages. The other members work in their own repos
 (Member A: scheduling/syscalls/perf counters; Member C: file system/cache/multicore).
 All three are merged in the final integrated repo: <link>.
 
+**Interactive visualizer:** https://owais-env.github.io/xv6-riscv/ — a web
+page (in `docs/`, served by GitHub Pages) that visualizes each module:
+lazy allocation with fault-around and memory limits, copy-on-write fork,
+mmap/munmap, and 2 MB superpages, with the test programs' output.
+
 ## 2. My Modules
 
 | ID | Module | Description | Difficulty |
@@ -32,7 +37,7 @@ All three are merged in the final integrated repo: <link>.
 ## 4. Test Programs
 | Module | Test | Run |
 |--------|------|-----|
-| OS-3a | `lazytest` | `$ lazytest` |
+| OS-3a | `lazydemo`, `lazyextras` | `$ lazydemo`, `$ lazyextras` |
 | OS-2 | `cowtest` | `$ cowtest` |
 | OS-3b | `mmaptest` | `$ mmaptest` |
 | ARCH-3 | `supertest` | `$ supertest` |
