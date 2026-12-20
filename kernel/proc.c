@@ -127,6 +127,9 @@ found:
   for (int i = 0; i < NVMA; i++){
     p->vmas[i].used = 0;
   }
+  for (int i = 0; i < NSUPER; i++){
+    p->super_pa[i] = 0;
+  }
   p->lazy_faults = 0;
   p->prefetched = 0;
   p->faultaround = 1;
@@ -281,6 +284,12 @@ kfork(void)
     return -1;
   }
   np->sz = p->sz;
+  if (super_fork(p, np) < 0) {
+    super_free_all(np, np->pagetable);
+    freeproc(np);
+    release(&np->lock);
+    return -1;
+  }
   np->faultaround = p->faultaround;
   np->memlimit = p->memlimit;
 
@@ -340,6 +349,7 @@ kexit(int status)
     panic("init exiting");
     // write back and unmap all mmap regions while the page table is intact.
   vma_free_all(p, p->pagetable);
+  super_free_all(p, p->pagetable);
   // Close all open files.
   for (int fd = 0; fd < NOFILE; fd++) {
     if (p->ofile[fd]) {

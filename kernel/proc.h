@@ -79,6 +79,7 @@ struct trapframe {
 enum procstate { UNUSED, USED, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
 
 #define NVMA 16
+#define NSUPER 4 // superpages per process
 
 // a memory-mapped file region (see mmap.c)
 struct vma {
@@ -120,4 +121,5 @@ struct proc {
   uint64 prefetched;  // pages mapped by fault-around
   int faultaround;    // pages mapped per fault (1 = off)
   uint64 memlimit;    // max resident bytes (0 = unlimited)
+  uint64 super_pa[NSUPER]; // physical address of each superpage, 0 = slot free
 };

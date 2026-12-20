@@ -55,3 +55,7 @@ void free(void *);
 
 void *mmap(void *, uint64, int, int, int, uint64);
 int munmap(void *, uint64);
+
+void *superalloc(void);
+int superfree(void *);
+int ptlevel(void *);

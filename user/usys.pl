@@ -48,3 +48,6 @@ entry("setfaultaround");
 entry("setmemlimit");
 entry("mmap");
 entry("munmap");
+entry("superalloc");
+entry("superfree");
+entry("ptlevel");

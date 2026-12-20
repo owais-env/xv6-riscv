@@ -125,6 +125,7 @@ sys_memstat(void)
   ms.resident_pages = resident_pages(p->pagetable, p->sz);
   ms.lazy_faults = p->lazy_faults;
   ms.prefetched = p->prefetched;
+  ms.free_superpages = ksuperfreecount();
   if (copyout(p->pagetable, p->sz, addr, (char *)&ms, sizeof(ms)) < 0)
     return -1;
   return 0;

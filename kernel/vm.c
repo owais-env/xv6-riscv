@@ -7,6 +7,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "fs.h"
+#include "super.h"
 
 /*
  * the kernel's page table.
@@ -103,6 +104,9 @@ walk(pagetable_t pagetable, uint64 va, int alloc)
 
   for (int level = 2; level > 0; level--) {
     pte_t *pte = &pagetable[PX(level, va)];
+        // a 2 MB superpage is a leaf at level 1: stop here.
+    if (level == 1 && (*pte & PTE_V) && (*pte & PTE_SUPER))
+      return pte;
     if (*pte & PTE_V) {
       pagetable = (pagetable_t)PTE2PA(*pte);
     } else {
@@ -134,7 +138,9 @@ walkaddr(pagetable_t pagetable, uint64 va)
     return 0;
   if ((*pte & PTE_U) == 0)
     return 0;
-  pa = PTE2PA(*pte);
+    pa = PTE2PA(*pte);
+  if (*pte & PTE_SUPER)
+    pa += PGROUNDDOWN(va) & (SUPERPGSIZE - 1); // which page inside the superpage
   return pa;
 }
 
@@ -579,4 +585,19 @@ ismapped(pagetable_t pagetable, uint64 va)
     return 1;
   }
   return 0;
+}
+
+// which kind of page maps va? 0 = normal 4 KB page, 1 = 2 MB superpage,
+// -1 = not mapped.
+int
+ptlevel(pagetable_t pagetable, uint64 va)
+{
+  pte_t *pte;
+
+  if (va >= MAXVA)
+    return -1;
+  pte = walk(pagetable, va, 0);
+  if (pte == 0 || (*pte & PTE_V) == 0)
+    return -1;
+  return (*pte & PTE_SUPER) ? 1 : 0;
 }

@@ -26,3 +26,6 @@
 #define SYS_setmemlimit    32
 #define SYS_mmap   33
 #define SYS_munmap 34
+#define SYS_superalloc 35
+#define SYS_superfree  36
+#define SYS_ptlevel    37

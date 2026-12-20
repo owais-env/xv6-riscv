@@ -174,6 +174,7 @@ int             ismapped(pagetable_t, uint64);
 uint64          vmfault(pagetable_t, uint64, uint64, int);
 uint64          resident_pages(pagetable_t, uint64);
 uint64          cowfault(pagetable_t, uint64);
+int             ptlevel(pagetable_t, uint64);
 
 // plic.c
 void            plicinit(void);
@@ -190,6 +191,16 @@ void            virtio_disk_intr(void);
 uint64          vma_fault(struct proc*, pagetable_t, uint64);
 void            vma_free_all(struct proc*, pagetable_t);
 void            vma_fork(struct proc*, struct proc*);
+
+// super.c
+void            superinit(void);
+uint64          ksuperalloc(void);
+void            ksuperfree(uint64);
+int             ksuperfreecount(void);
+int             mapsuper(pagetable_t, uint64, uint64, int);
+uint64          unmapsuper(pagetable_t, uint64);
+int             super_fork(struct proc*, struct proc*);
+void            super_free_all(struct proc*, pagetable_t);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x) / sizeof((x)[0]))
